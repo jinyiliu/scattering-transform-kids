@@ -1123,10 +1123,29 @@ class PhotoZStLibrary(_StLibrary):
             savedir: str | None=None,
             fname: str="PhotoZ_poly_coefs.pt",
     ):
+        from sklearn.linear_model import RANSACRegressor, LinearRegression
+        from sklearn.exceptions import UndefinedMetricWarning
+        warnings.filterwarnings(
+            action="ignore",
+            category=UndefinedMetricWarning,
+        )
+
         assert hasattr(self, "sims")
         shifts = self.sims.dz_shifts
         sigma_zs = self.sims.sigma_zs
         ng = self.sims.ng_zbin
+        n_sigma_zbin_combo = {  # RANSACRegressor parameter
+            (1, 2): 1.0,
+            (1, 3): 0.4,
+            (1, 4): 0.1,
+            (1, 5): 0.6,
+            (2, 3): 0.8,
+            (2, 4): 0.8,
+            (2, 5): 0.8,
+            (3, 4): 0.4,
+            (3, 5): 3.0,
+            (4, 5): 0.5,
+        }
 
         blocks = []
         for zbin_combo in self.sims.zbin_combos:
@@ -1150,11 +1169,44 @@ class PhotoZStLibrary(_StLibrary):
 
             X = torch.vander(x, N=degree + 1, increasing=False)
             poly = torch.zeros(degree + 1, scoef.shape[1], dtype=scoef.dtype)
-            for c in range(scoef.shape[1]):
-                poly[:, c] = torch.linalg.lstsq(X, scoef[:, c].unsqueeze(1)).solution.squeeze()
+
+            if len(zbin_combo) == 1:
+                for c in range(scoef.shape[1]):
+                    poly[:, c] = torch.linalg.lstsq(
+                        X, scoef[:, c].unsqueeze(1)
+                    ).solution.squeeze()
+            else:
+                X_np = X.numpy()
+                for c in range(scoef.shape[1]):
+                    y = scoef[:, c].numpy()
+
+                    # Define residual threshold
+                    n_sigma = n_sigma_zbin_combo[zbin_combo]
+                    _ols = LinearRegression(fit_intercept=False).fit(X_np, y)
+                    _resid = y - _ols.predict(X_np)
+                    _scale = 1.4826 * np.median(
+                        np.abs(_resid - np.median(_resid)))
+                    if _scale == 0:
+                        _scale = np.std(resid)
+                    thresh = n_sigma * _scale
+
+
+                    ransac = RANSACRegressor(
+                        estimator=LinearRegression(fit_intercept=False),
+                        min_samples=min(degree + 2, X_np.shape[0]),
+                        residual_threshold=thresh,
+                        random_state=0,
+                    ).fit(X_np, y)
+                    poly[:, c] = torch.from_numpy(
+                        ransac.estimator_.coef_).to(poly.dtype)
+
             blocks.append(poly)
 
         poly_coefs = torch.cat(blocks, dim=1)
+
+        if savedir:
+            torch.save(poly_coefs, os.path.join(savedir, fname))
+
         return poly_coefs
 
 
