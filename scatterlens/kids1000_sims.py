@@ -375,7 +375,13 @@ class PhotoZMocks(KiDS1000):
         (5, 4),
         (5, 5),
     ]
-    sigma_zs = [0.0096, 0.0114, 0.0116, 0.0084, 0.0097] # FIXME
+    sigma_zs = { # FIXME
+        1: 0.0096,
+        2: 0.0114,
+        3: 0.0116,
+        4: 0.0084,
+        5: 0.0097,
+    }
     LOS_indices = [74,]
 
     _data_path = DATA_ROOT + "/KiDS-1000/PhotoZMocks/"
