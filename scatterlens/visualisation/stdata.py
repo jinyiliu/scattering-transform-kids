@@ -536,6 +536,16 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
         zbin_combo_type = "pair"
         a, b = zbin_combo
         ng = PhotoZMocks.sigma_zs
+        x = torch.tensor([
+            (
+                ng[a] * shifts[dz_i] * sigma_zs[a] +
+                ng[b] * shifts[dz_j] * sigma_zs[b]
+            ) / (ng[a] + ng[b])
+            for dz_i, dz_j in PhotoZMocks.dz_combos_2D
+        ])
+        x_fit = torch.linspace(
+            start=-0.1, end=0.1, steps=200,
+        )
 
         fig.suptitle(
             r"Photo-z mocks $s_{{1/2}}$ for paired z-bin {}".format(
@@ -547,13 +557,6 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
         for k, ax in enumerate(axes.flatten()):
             if k < scoef_tensor.shape[1]:
                 j1j2_index = j1j2_indices[k]
-                x = torch.tensor([
-                    (
-                        ng[a] * shifts[dz_i] * sigma_zs[a] +
-                        ng[b] * shifts[dz_j] * sigma_zs[b]
-                    ) / (ng[a] + ng[b])
-                    for dz_i, dz_j in PhotoZMocks.dz_combos_2D
-                ])
                 y = scoef_tensor[:, k]
 
                 ax.plot(x, y, "o", color="双红", markersize=3)
