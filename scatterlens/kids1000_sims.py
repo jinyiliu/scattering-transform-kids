@@ -58,6 +58,13 @@ class KiDS1000:
         4: 0.012,
         5: 0.010,
     }
+    ng_zbin = { # galaxy number density for each bin
+        1: 0.62,
+        2: 1.18,
+        3: 1.85,
+        4: 1.26,
+        5: 1.31,
+    }
 
     zbin_combos = create_zbin_combos(zbin_indices, r_max=2)
     zbin_combos.append((1, 2, 3, 4, 5))
@@ -368,7 +375,7 @@ class PhotoZMocks(KiDS1000):
         (5, 4),
         (5, 5),
     ]
-    sigma_zs = [0.0096, 0.0114, 0.0116, 0.0084, 0.0097]
+    sigma_zs = [0.0096, 0.0114, 0.0116, 0.0084, 0.0097] # FIXME
     LOS_indices = [74,]
 
     _data_path = DATA_ROOT + "/KiDS-1000/PhotoZMocks/"
