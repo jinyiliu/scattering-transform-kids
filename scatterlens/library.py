@@ -885,6 +885,7 @@ class BaryonStLibrary(_StLibrary):
             b_bary_values: list[int | float],
             zbin_combos: list[tuple[int, ...]],
             region: int | Sequence[int] | None=None,
+            LOS: int | Sequence[int] | None=None,
             j_start: int | None=None,
             j_end: int | None=None,
             isotropic: bool=True,
@@ -901,7 +902,7 @@ class BaryonStLibrary(_StLibrary):
                     zbin_combo=zbin_combo,
                     region=region,
                     region_weights="auto",
-                    LOS=None,
+                    LOS=LOS,
                     j_start=j_start,
                     j_end=j_end,
                     drop_S0=drop_S0,
@@ -1113,6 +1114,48 @@ class PhotoZStLibrary(_StLibrary):
                 pickle.dump(scoef_dict, f)
 
         return scoef_dict
+
+
+    def fit_photoz_polynomials(
+            self,
+            scoef_dict: dict[tuple, torch.Tensor],
+            degree: int=1,
+            savedir: str | None=None,
+            fname: str="PhotoZ_poly_coefs.pt",
+    ):
+        assert hasattr(self, "sims")
+        shifts = self.sims.dz_shifts
+        sigma_zs = self.sims.sigma_zs
+        ng = self.sims.ng_zbin
+
+        blocks = []
+        for zbin_combo in self.sims.zbin_combos:
+            scoef = scoef_dict[zbin_combo]
+
+            if len(zbin_combo) == 1:
+                z, = zbin_combo
+                x = torch.tensor([
+                    shifts[dz] * sigma_zs[z] for (dz,) in self.sims.dz_combos_1D
+                ], dtype=scoef.dtype)
+
+            else:
+                a, b = zbin_combo
+                x = torch.tensor([
+                    (
+                        ng[a] * shifts[dz_i] * sigma_zs[a] +
+                        ng[b] * shifts[dz_j] * sigma_zs[b]
+                    ) / (ng[a] + ng[b])
+                    for dz_i, dz_j in self.sims.dz_combos_2D
+                ], dtype=scoef.dtype)
+
+            X = torch.vander(x, N=degree + 1, increasing=False)
+            poly = torch.zeros(degree + 1, scoef.shape[1], dtype=scoef.dtype)
+            for c in range(scoef.shape[1]):
+                poly[:, c] = torch.linalg.lstsq(X, scoef[:, c].unsqueeze(1)).solution.squeeze()
+            blocks.append(poly)
+
+        poly_coefs = torch.cat(blocks, dim=1)
+        return poly_coefs
 
 
     @staticmethod
