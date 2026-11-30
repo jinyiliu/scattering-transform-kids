@@ -1,7 +1,9 @@
+import torch
 import seaborn as sns
 
 from scatterlens.visualisation.utils import *
 from scatterlens.kids1000_sims import IAMocks, PhotoZMocks
+from scatterlens.emulator import Emulator
 
 def plot_Cov(
         cov: torch.Tensor,
@@ -466,3 +468,115 @@ def plot_PhotoZ_St_coefs(
 
     if return_fig_ax:
         return fig, axs
+
+
+def plot_PhotoZ_St_coefs_for_zbin_combo(
+        zbin_combo: tuple[int, ...],
+        scoef_dict: dict[tuple[int, ...], torch.Tensor | np.ndarray],
+        J: int,
+        poly_coefs: torch.Tensor | None=None,
+        n_cols: int=5,
+        savedir: str | None=None,
+):
+    assert zbin_combo in scoef_dict
+    scoef_tensor = scoef_dict[zbin_combo]
+    n_rows = (scoef_tensor.shape[1] + n_cols - 1) // n_cols
+    j1j2_indices = (
+        [(j1, None) for j1 in range(J)] +
+        [(j1, j2) for j1 in range(J) for j2 in range(j1 + 1, J)]
+    )
+    shifts = PhotoZMocks.dz_shifts
+    sigma_zs = PhotoZMocks.sigma_zs
+
+    fig, axes = plt.subplots(
+        ncols=n_cols, nrows=n_rows,
+        figsize=cm2inch(fullpg_wth, fullpg_wth / n_cols * n_rows * 1.1),
+    )
+
+    if len(zbin_combo) == 1:
+        zbin_combo_type = "auto"
+        z = zbin_combo[0]
+        x = torch.tensor([
+                shifts[dz] * sigma_zs[z] for (dz,) in PhotoZMocks.dz_combos_1D
+            ])
+
+        fig.suptitle(
+            r"Photo-z mocks $s_{{1/2}}$ for auto z-bin {}".format(
+                zbin_combo_label(zbin_combo)
+            ),
+            fontsize=10,
+        )
+
+        for k, ax in enumerate(axes.flatten()):
+            if k < scoef_tensor.shape[1]:
+                # TODO: add xticks and yticks
+                j1j2_index = j1j2_indices[k]
+                y = scoef_tensor[:, k]
+                if k < J:
+                    y *= 100.
+
+                ax.plot(x, y, "o", color="双红", markersize=3)
+                ax.set_title(j1j2_label(j1j2_index), fontsize=8.)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                ax.set_xlim(
+                    left=x.min() - (x.max() - x.min()) * 0.1,
+                    right=x.max() + (x.max() - x.min()) * 0.1,
+                )
+                ax.set_ylim(
+                    bottom=y.min() - (y.max() - y.min()) * 0.1,
+                    top=y.max() + (y.max() - y.min()) * 0.1,
+                )
+
+            else:
+                ax.axis("off")
+
+
+    if len(zbin_combo) == 2:
+        zbin_combo_type = "pair"
+        a, b = zbin_combo
+        ng = PhotoZMocks.sigma_zs
+
+        fig.suptitle(
+            r"Photo-z mocks $s_{{1/2}}$ for paired z-bin {}".format(
+                zbin_combo_label(zbin_combo)
+            ),
+            fontsize=10,
+        )
+
+        for k, ax in enumerate(axes.flatten()):
+            if k < scoef_tensor.shape[1]:
+                j1j2_index = j1j2_indices[k]
+                x = torch.tensor([
+                    (
+                        ng[a] * shifts[dz_i] * sigma_zs[a] +
+                        ng[b] * shifts[dz_j] * sigma_zs[b]
+                    ) / (ng[a] + ng[b])
+                    for dz_i, dz_j in PhotoZMocks.dz_combos_2D
+                ])
+                y = scoef_tensor[:, k]
+
+                ax.plot(x, y, "o", color="双红", markersize=3)
+                ax.set_title(j1j2_label(j1j2_index), fontsize=8.)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                ax.set_xlim(
+                    left=x.min() - (x.max() - x.min()) * 0.1,
+                    right=x.max() + (x.max() - x.min()) * 0.1,
+                )
+                ax.set_ylim(
+                    bottom=y.min() - (y.max() - y.min()) * 0.1,
+                    top=y.max() + (y.max() - y.min()) * 0.1,
+                )
+            else:
+                ax.axis("off")
+
+    if savedir:
+        fname = "PhotoZ_St_{}_{}.pdf".format(
+            zbin_combo_type,
+            "u".join(str(zb) for zb in zbin_combo),
+        )
+        fig.savefig(
+            os.path.join(savedir, fname),
+            bbox_inches="tight",
+        )
