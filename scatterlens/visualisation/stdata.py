@@ -487,6 +487,10 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
     )
     shifts = PhotoZMocks.dz_shifts
     sigma_zs = PhotoZMocks.sigma_zs
+    if poly_coefs is not None:
+        degree = poly_coefs.shape[0] - 1
+        x_fit = np.linspace(start=-0.02, stop=0.02, num=200)
+        X_fit = np.vander(np.asarray(x_fit), N=degree + 1, increasing=False)
 
     fig, axes = plt.subplots(
         ncols=n_cols, nrows=n_rows,
@@ -515,6 +519,15 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
                 if k < J:
                     y *= 100.
 
+                if poly_coefs is not None:
+                    y_fit = X_fit @ np.asarray(
+                        poly_coefs[:, PhotoZMocks.zbin_combos.index(zbin_combo) * scoef_tensor.shape[1] + k],
+                        dtype=float,
+                    )
+                    if k < J:
+                        y_fit *= 100.
+                    ax.plot(x_fit, y_fit, color="法蓝", linewidth=1.2, zorder=0)
+
                 ax.plot(x, y, "o", color="双红", markersize=3)
                 ax.set_title(j1j2_label(j1j2_index), fontsize=8.)
                 ax.set_xticks([])
@@ -535,7 +548,7 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
     if len(zbin_combo) == 2:
         zbin_combo_type = "pair"
         a, b = zbin_combo
-        ng = PhotoZMocks.sigma_zs
+        ng = PhotoZMocks.ng_zbin
         x = torch.tensor([
             (
                 ng[a] * shifts[dz_i] * sigma_zs[a] +
@@ -543,9 +556,6 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
             ) / (ng[a] + ng[b])
             for dz_i, dz_j in PhotoZMocks.dz_combos_2D
         ])
-        x_fit = torch.linspace(
-            start=-0.1, end=0.1, steps=200,
-        )
 
         fig.suptitle(
             r"Photo-z mocks $s_{{1/2}}$ for paired z-bin {}".format(
@@ -558,6 +568,13 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
             if k < scoef_tensor.shape[1]:
                 j1j2_index = j1j2_indices[k]
                 y = scoef_tensor[:, k]
+
+                if poly_coefs is not None:
+                    y_fit = X_fit @ np.asarray(
+                        poly_coefs[:, PhotoZMocks.zbin_combos.index(zbin_combo) * scoef_tensor.shape[1] + k],
+                        dtype=float,
+                    )
+                    ax.plot(x_fit, y_fit, color="法蓝", linewidth=1.2, zorder=0)
 
                 ax.plot(x, y, "o", color="双红", markersize=3)
                 ax.set_title(j1j2_label(j1j2_index), fontsize=8.)
