@@ -1137,7 +1137,7 @@ class PhotoZStLibrary(_StLibrary):
         n_sigma_zbin_combo = {  # RANSACRegressor parameter
             (1, 2): 1.0,
             (1, 3): 0.4,
-            (1, 4): 0.1,
+            (1, 4): 0.05,
             (1, 5): 0.6,
             (2, 3): 0.8,
             (2, 4): 0.8,
