@@ -331,7 +331,7 @@ def plot_IA_St_coefs(
         std=None,
         n_cols: int=4,
         J: int | None=None,
-        ylabel: str=r"$\mathbf{d}(A_\mathrm{IA})$",
+        ylabel: str=r"$\mathbf{d}/\mathbf{d}_\mathrm{fid}$",
         savedir: str | None=None,
         fname: str="IA_St_coefs.pdf",
 ):
@@ -394,6 +394,63 @@ def plot_IA_St_coefs(
                 linewidth=1.0,
                 alpha=1.0,
             )
+
+        ax.tick_params(axis="y", labelsize=8.)
+
+    if savedir is not None:
+        fig.savefig(
+            os.path.join(savedir, fname),
+            bbox_inches="tight",
+        )
+
+
+def plot_bary_St_coefs(
+        bary_St_coefs: torch.Tensor,
+        zbin_combos: list[tuple[int, ...]],
+        std=None,
+        n_cols: int=4,
+        J: int | None=None,
+        ylabel: str=r"$\mathbf{d}/\mathbf{d}_\mathrm{fid}$",
+        savedir: str | None=None,
+        fname: str="bary_St_coefs.pdf",
+):
+    fid_coef = torch.mean(bary_St_coefs[0], dim=0)
+
+    if std is not None:
+        std = np.array(std, dtype=float) / fid_coef
+
+    n_combo = len(zbin_combos)
+    n_rows = (n_combo + n_cols - 1) // n_cols
+
+    fig, axs, _n_scoef_per_zb = create_zbin_combo_subplots(
+        dv_length=len(fid_coef),
+        zbin_combos=zbin_combos,
+        n_cols=n_cols,
+        figsize=cm2inch(onecol_wth, n_rows * (onecol_wth / n_cols) * 0.97),
+        ylabel=ylabel,
+        J=J,
+    )
+
+    for i, ax in enumerate(axs):
+        if std is not None:
+            ax.fill_between(
+                x=np.arange(_n_scoef_per_zb),
+                y1=1 - std[_n_scoef_per_zb * i: _n_scoef_per_zb * (i + 1)],
+                y2=1 + std[_n_scoef_per_zb * i: _n_scoef_per_zb * (i + 1)],
+                color=sns.dark_palette("卵白", n_colors=6)[4],
+                alpha=1.0,
+                zorder=-1,
+            )
+
+        for bary_coef in bary_St_coefs[1] / bary_St_coefs[0]:
+            ax.plot(
+                bary_coef[_n_scoef_per_zb * i: _n_scoef_per_zb * (i + 1)],
+                color="蔚蓝",
+                alpha=0.9,
+                linewidth=1.5,
+                zorder=1,
+            )
+            ax.set_ylim(top=1.25, bottom=0.81)
 
         ax.tick_params(axis="y", labelsize=8.)
 
@@ -592,6 +649,7 @@ def plot_PhotoZ_St_coefs_for_zbin_combo(
                 ax.axis("off")
 
     if savedir:
+        os.makedirs(savedir, exist_ok=True)
         fname = "PhotoZ_St_{}_{}.pdf".format(
             zbin_combo_type,
             "u".join(str(zb) for zb in zbin_combo),
