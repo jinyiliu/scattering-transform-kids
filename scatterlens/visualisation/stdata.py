@@ -526,6 +526,103 @@ def plot_PhotoZ_St_coefs(
     if return_fig_ax:
         return fig, axs
 
+def plot_PhotoZ_poly_fit(
+        poly_coefs: str | torch.Tensor,
+        zbin_combos: list[tuple[int, ...]],
+        std: np.ndarray | None=None,
+        n_cols: int=4,
+        J: int | None=None,
+        ylabel: str=r"$\mathbf{d}/\mathbf{d}_\mathrm{fid}$",
+        savedir: str | None=None,
+        fname: str="PhotoZ_St_coefs_poly.pdf",
+        return_fig_ax: bool=False,
+):
+    if isinstance(poly_coefs, str):
+        poly_coefs = torch.load(poly_coefs, weights_only=True)
+
+    n_combo = len(zbin_combos)
+    n_coef_per_combo = poly_coefs.shape[1] // n_combo
+    st_coef_fid = poly_coefs[1]  # intercept row
+    ng = PhotoZMocks.ng_zbin
+
+
+    from scipy.stats import qmc
+    bounds = np.array([
+        [-sig, sig] for sig in PhotoZMocks.sigma_zs.values()
+    ])
+    sampler = qmc.Sobol(d=len(bounds), scramble=True, seed=0)
+    unit = sampler.random(8)
+    samples = qmc.scale(unit, bounds[:, 0], bounds[:, 1])
+
+    scoefs_array = torch.zeros(
+        size=(len(samples), poly_coefs.shape[1]),
+        dtype=poly_coefs.dtype,
+    )
+    for k, sample in enumerate(samples):
+        shifts = torch.zeros(size=(len(zbin_combos),))
+        for z, zbin_combo in enumerate(zbin_combos):
+            if len(zbin_combo) == 1:
+                shifts[z] = sample[z]
+            else:
+                a, b = zbin_combo
+                shifts[z] = (ng[a] * sample[a - 1] + ng[b] * sample[b - 1]) / (ng[a] + ng[b])
+
+        shifts = torch.repeat_interleave(shifts, n_coef_per_combo)
+        X = torch.vander(shifts, N=poly_coefs.shape[0], increasing=False)
+        scoefs_array[k, :] = (X * poly_coefs.T).sum(dim=1)
+
+    fig, axs, dv_length_per_combo = create_zbin_combo_subplots(
+        dv_length=n_combo * n_coef_per_combo,
+        zbin_combos=zbin_combos,
+        n_cols=n_cols,
+        ylabel=ylabel,
+        J=J,
+    )
+
+    if std is not None and st_coef_fid is not None:
+        std = np.array(std, dtype=float) / np.array(st_coef_fid, dtype=float)
+
+
+    for i, ax in enumerate(axs):
+        fid = st_coef_fid[
+            i * n_coef_per_combo:(i + 1) * n_coef_per_combo
+        ]
+        S = np.asarray(
+            scoefs_array[:, i * n_coef_per_combo:(i + 1) * n_coef_per_combo],
+            dtype=float
+        ) / fid
+
+        for dz_idx in range(S.shape[0]):
+            ax.plot(
+                S[dz_idx, :],
+                linestyle="solid",
+                lw=0.5,
+                color="桂黄",
+                alpha=1.0,
+                zorder=0,
+            )
+
+        ax.tick_params(axis="y", labelsize=8.)
+
+        if std is not None:
+            ax.fill_between(
+                x=np.arange(n_coef_per_combo),
+                y1=1 - std[i * n_coef_per_combo:(i + 1) * n_coef_per_combo],
+                y2=1 + std[i * n_coef_per_combo:(i + 1) * n_coef_per_combo],
+                color="卵白",
+                alpha=1.0,
+                zorder=-1,
+            )
+
+    if savedir is not None:
+        fig.savefig(
+            os.path.join(savedir, fname),
+            bbox_inches="tight",
+        )
+
+    if return_fig_ax:
+        return fig, axs
+
 
 def plot_PhotoZ_St_coefs_for_zbin_combo(
         zbin_combo: tuple[int, ...],
