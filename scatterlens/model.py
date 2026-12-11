@@ -11,6 +11,7 @@ class Model:
             systematics: list[str] | None=None,
             IA_kwargs: dict | None=None,
             baryon_kwargs: dict | None=None,
+            photoz_kwargs: dict | None=None,
             dv_indicies: list[int] | np.ndarray | None=None,
     ):
         """Forward model the statistics with systematic effects.
@@ -20,6 +21,7 @@ class Model:
             systematics:
             IA_kwargs:
             baryon_kwargs:
+            photoz_kwargs:
             dv_indicies:
         """
         self.emulator = emulator
@@ -31,36 +33,42 @@ class Model:
         self.dv_indicies = dv_indicies
 
         if systematics:
-            if not any(syst in ("IA", "baryon") for syst in systematics):
+            if not any(syst in ("IA", "baryon", "photoz") for syst in systematics):
                 raise ValueError
+            if "photoz" in self.systematics:
+                if self.systematics[-1] != "photoz":
+                    raise ValueError
+
         self.systematics = systematics
 
         if IA_kwargs:
-            assert "savepath" in IA_kwargs
+            self.IA_poly_coefs = self._load_poly_coefs(IA_kwargs)
             self.IA_kwargs = IA_kwargs
-            self.IA_poly_coefs = np.array(
-                torch.load(IA_kwargs["savepath"], weights_only=True)
-            )
             self.IA_fid = self._get_IA_fid()
 
         if baryon_kwargs:
-            assert "savepath" in baryon_kwargs
+            self.baryon_poly_coefs = self._load_poly_coefs(baryon_kwargs)
             self.baryon_kwargs = baryon_kwargs
-            self.baryon_poly_coefs = np.array(
-                torch.load(baryon_kwargs["savepath"], weights_only=True)
-            )
             self.baryon_fid = self._get_baryon_fid()
+
+        if photoz_kwargs:
+            self.photoz_poly_coefs = self._load_poly_coefs(photoz_kwargs)
+            self.photoz_kwargs = photoz_kwargs
+            self.photoz_fid = self._get_photoz_fid()
 
 
     def predict(self, params) -> np.ndarray:
         dv = self.emulator.predict(params[:4]) * self.emu_bias
         if self.systematics:
-            for syst, param in zip(self.systematics, params[4:]):
+            for i, (syst, param) in enumerate(zip(self.systematics, params[4:])):
                 match syst:
                     case "IA":
                         dv *= self.IA(param)
                     case "baryon":
                         dv *= self.baryon(param)
+                    case "photoz":
+                        dv *= self.photoz(params[4 + i:])
+                        break
                     case _:
                         pass
 
@@ -93,6 +101,9 @@ class Model:
         baryon_scaling = (X @ self.baryon_poly_coefs).squeeze(0) / self.baryon_fid
         return baryon_scaling
 
+    def photoz(self, dz_shifts: np.ndarray): # TODO
+        pass
+
     def _get_IA_fid(self):
         A_IA = 0.
         degree = self.IA_poly_coefs.shape[0] - 1
@@ -107,11 +118,16 @@ class Model:
         baryon_fid = (X @ self.baryon_poly_coefs).squeeze(0)
         return baryon_fid
 
+    def _get_photoz_fid(self):
+        return self.photoz_poly_coefs[1]
 
     @staticmethod
-    def _load_poly_coefs(kwargs) -> torch.Tensor:
+    def _load_poly_coefs(kwargs) -> np.ndarray:
         assert "savepath" in kwargs
-        return torch.load(kwargs["savepath"], weights_only=True)
+        assert kwargs["savepath"].endswith(".pt")
+        return np.array(
+            torch.load(kwargs["savepath"], weights_only=True)
+        )
 
 
     @staticmethod
