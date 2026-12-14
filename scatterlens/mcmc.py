@@ -124,22 +124,29 @@ class MCMC:
 
     def _get_random_walk(self, n_walkers: int):
         """Generate a random walk for the MCMC."""
-        # TODO: support correlated priors (i.e. photometric redshift)
         p0 = np.zeros((n_walkers, self.n_dim))
 
-        for i, param in enumerate(self.param_priors.keys()):
-            prior_type = self.param_priors[param][0]
+        i = 0
+        for prior in self.param_priors.values():
+            prior_type, args = prior
 
             if prior_type == "flat":
-                low, high = self.param_priors[param][1]
+                low, high = args
                 p0[:, i] = np.random.uniform(low=low, high=high, size=n_walkers)
+                i += 1
 
-            if prior_type == "gaussian":
-                mean, cov = self.param_priors[param][1]
-                if isinstance(cov, float):
-                    p0[:, i] = np.random.normal(loc=mean, scale=cov, size=n_walkers)
-                else:
-                    pass
+            elif prior_type == "gaussian":
+                mean, cov = args
+                m = len(np.atleast_1d(mean))
+                match m:
+                    case 1:
+                        p0[:, i] = np.random.normal(loc=mean, scale=cov, size=n_walkers)
+                    case _:
+                        L = np.linalg.cholesky(cov)
+                        z = np.random.standard_normal((n_walkers, m))
+                        p0[:, i:i + m] = mean + z @ L.T
+
+                i += m
 
         return p0
 
