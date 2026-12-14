@@ -82,26 +82,33 @@ class MCMC:
         """Log prior of the parameters.
 
         Notes:
-            Support flat priors, ["flat", (low, high)], and Gausssian priors,
-            ["gaussian", (mean, std)].
+            Support flat priors, ["flat", (low, high)], scalar-Gaussian priors,
+            ["gaussian", (mean, std)], and correlated multivariate-Gaussian
+            priors, ["gaussian", (mean, cov)] with cov a covariance matrix.
         """
-        # TODO: support correlated priors (i.e. photometric redshift)
         log_prior = 0.
 
-        for param, value in zip(self.param_priors.keys(), params):
-            prior_type = self.param_priors[param][0]
+        i = 0
+        for prior in self.param_priors.values():
+            prior_type, args = prior
 
             if prior_type == "flat":
-                low, high = self.param_priors[param][1]
-                if value < low or value > high:
+                low, high = args
+                if params[i] < low or params[i] > high:
                     return -np.inf
+                i += 1
 
-            if prior_type == "gaussian":
-                mean, cov = self.param_priors[param][1]
-                if isinstance(cov, float):
-                    log_prior += -0.5 * ((value - mean) / cov) ** 2
-                else:
-                    pass
+            elif prior_type == "gaussian":
+                mean, cov = args
+                m = len(np.atleast_1d(mean))
+                match m:
+                    case 1:
+                        log_prior += -0.5 * ((params[i] - mean) / cov) ** 2
+                    case _:
+                        dx = params[i:i + m] - mean
+                        log_prior += -0.5 * dx @ np.linalg.solve(cov, dx)
+
+                i += m
 
         return log_prior
 
@@ -174,7 +181,6 @@ class MCMC:
         p0 = self._get_random_walk(n_walkers=n_walkers)
         log_likelihood = self.get_log_likelihood_function()
 
-        # TODO: sampling with correlated priors
         sampler = EnsembleSampler(
             n_walkers, self.n_dim, log_likelihood
         )
