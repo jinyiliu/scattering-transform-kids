@@ -48,7 +48,10 @@ class MCMC:
         self.inv_cov = np.linalg.inv(covariance_matrix)
         self.likelihood_type = likelihood_type
         self.param_priors = param_priors
-        self.n_dim = len(param_priors.keys()) # number of free parameters being sampled
+        self.n_dim = sum([
+            self._prior_dim(prior)
+            for prior in param_priors.values()
+        ])
         self.n_simulations = n_simulations # number of simulations for covariance estimation
         self.sampler = None
 
@@ -62,7 +65,20 @@ class MCMC:
                 raise ValueError(f"Unknown likelihood type: {self.likelihood_type}")
 
 
-    def _log_prior(self, params):
+    @staticmethod
+    def _prior_dim(prior: list[str, tuple | list]) -> int:
+        """Return the number of parameters described by a single prior entry."""
+        prior_type, args = prior
+        assert prior_type in ("flat", "gaussian")
+
+        if prior_type == "flat":
+            return 1
+
+        if prior_type == "gaussian":
+            mean, _ = args
+            return len(np.atleast_1d(mean))
+
+    def _log_prior(self, params: np.ndarray):
         """Log prior of the parameters.
 
         Notes:
