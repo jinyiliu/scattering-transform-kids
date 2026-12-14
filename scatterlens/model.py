@@ -35,9 +35,8 @@ class Model:
         if systematics:
             if not any(syst in ("IA", "baryon", "photoz") for syst in systematics):
                 raise ValueError
-            if "photoz" in self.systematics:
-                if self.systematics[-1] != "photoz":
-                    raise ValueError
+            if "photoz" in systematics and systematics[-1] != "photoz":
+                raise ValueError
 
         self.systematics = systematics
 
@@ -55,6 +54,9 @@ class Model:
             self.photoz_poly_coefs = self._load_poly_coefs(photoz_kwargs)
             self.photoz_kwargs = photoz_kwargs
             self.photoz_fid = self._get_photoz_fid()
+            self.zbin_combos = photoz_kwargs["zbin_combos"]
+            self.ng_zbin = photoz_kwargs["ng_zbin"]
+            self.photoz_shift_matrix = self._build_photoz_shift_matrix()
 
 
     def predict(self, params) -> np.ndarray:
@@ -101,8 +103,42 @@ class Model:
         baryon_scaling = (X @ self.baryon_poly_coefs).squeeze(0) / self.baryon_fid
         return baryon_scaling
 
-    def photoz(self, dz_shifts: np.ndarray): # TODO
-        pass
+    def photoz(self, dz_shifts: np.ndarray) -> np.ndarray:
+        """Photo-z shift model.
+
+        Args:
+            dz_shifts: Photo-z shift for each tomographic bin (length
+                ``n_zbins``, actual delta-z, indexed as ``dz_shifts[zbin - 1]``).
+        """
+        dz_shifts = np.asarray(dz_shifts, dtype=float)
+        degree = self.photoz_poly_coefs.shape[0] - 1
+
+        shifts = self.photoz_shift_matrix @ dz_shifts
+        X = np.vander(shifts, N=degree + 1, increasing=False)
+        photoz_scaling = (X * self.photoz_poly_coefs.T).sum(axis=1) / self.photoz_fid
+        return photoz_scaling
+
+    def _build_photoz_shift_matrix(self) -> np.ndarray:
+        """Projection matrix mapping per-zbin dz shifts to per-feature dz shifts.
+
+        Returns:
+            Array of shape (n_features, n_zbins)
+        """
+        n_combo = len(self.zbin_combos)
+        n_zbins = len(self.ng_zbin)
+        n_coef_per_combo = self.photoz_poly_coefs.shape[1] // n_combo
+
+        combo_weights = np.zeros((n_combo, n_zbins))
+        for i, zbin_combo in enumerate(self.zbin_combos):
+            if len(zbin_combo) == 1:
+                combo_weights[i, zbin_combo[0] - 1] = 1.0
+            else:
+                a, b = zbin_combo
+                w = self.ng_zbin[a] + self.ng_zbin[b]
+                combo_weights[i, a - 1] = self.ng_zbin[a] / w
+                combo_weights[i, b - 1] = self.ng_zbin[b] / w
+
+        return np.repeat(combo_weights, n_coef_per_combo, axis=0)
 
     def _get_IA_fid(self):
         A_IA = 0.
@@ -125,9 +161,7 @@ class Model:
     def _load_poly_coefs(kwargs) -> np.ndarray:
         assert "savepath" in kwargs
         assert kwargs["savepath"].endswith(".pt")
-        return np.array(
-            torch.load(kwargs["savepath"], weights_only=True)
-        )
+        return torch.load(kwargs["savepath"], weights_only=True).numpy()
 
 
     @staticmethod
