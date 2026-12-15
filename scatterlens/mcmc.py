@@ -185,7 +185,10 @@ class MCMC:
             n_walkers, self.n_dim, log_likelihood
         )
         state = sampler.run_mcmc(
-            initial_state=p0, nsteps=n_burn_in_steps,
+            initial_state=p0,
+            nsteps=n_burn_in_steps,
+            progress=progress,
+            progress_kwargs=progress_kwargs,
         )
         sampler.reset()
         sampler.run_mcmc(

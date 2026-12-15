@@ -269,7 +269,7 @@ def plot_posterior_corner(
             )
             # TODO: make this an optional feature
             ax.set_title(
-                label=param_labels[i] + f" $={qmid:.2f}^{{+{qmid - qlow:.2f}}}_{{-{qhigh - qmid:.2f}}}$",
+                label=param_labels[i] + f" $={qmid:.2g}^{{+{qmid - qlow:.2g}}}_{{-{qhigh - qmid:.2g}}}$",
                 fontsize=7,
             )
             ax.set_xlim(param_ranges[i])
